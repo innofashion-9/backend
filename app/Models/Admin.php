@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\Traits\HasRoles;
+
+class Admin extends Authenticatable
+{
+    use HasApiTokens, HasUuids;
+    use HasRoles;
+    protected $guard_name = 'admin';
+
+    protected $fillable = [
+        'name',
+        'nrp',
+        'email',
+        'division_id'
+    ];
+
+    public function division()
+    {
+        return $this->belongsTo(Division::class, 'division_id', 'id');
+    }
+
+    public function syncRoleByDivision()
+    {
+        if (!$this->relationLoaded('division')) {
+            $this->load('division');
+        }
+
+        if ($this->division) {
+            $slug = $this->division->slug;
+           
+            $specialMap = [
+                'it'    => 'super_admin',
+                'kabid' => 'bph',
+            ];
+
+            $targetRoleName = $specialMap[$slug] ?? $slug;
+
+            // Best practice: Ensure the role exists safely, then sync using the Role model instance
+            $role = Role::firstOrCreate([
+                'name' => $targetRoleName,
+                'guard_name' => 'admin'
+            ]);
+
+            $this->syncRoles([$role]);
+        }
+    }
+
+    public function eventRegistrations()
+    {
+        return $this->hasMany(EventRegistration::class, 'verified_by', 'id');
+    }
+
+    public function competitionRegistrations()
+    {
+        return $this->hasMany(CompetitionRegistration::class, 'verified_by', 'id');
+    }
+}
